@@ -828,9 +828,9 @@
       tigerGeo.translate(0, TH / 2, 0);
       const tigerMat = new THREE.MeshBasicMaterial({ map: tigerTex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide });
       const tigerHead = new THREE.Mesh(tigerGeo, tigerMat);
-      tigerHead.position.set(-0.3, 3.0, 0.45);
+      tigerHead.position.set(0.3, 2.85, 0.26);   // 몸통 목 위 중심에 얹음
       tigerHead.rotation.set(-0.65, 0.9, 0);   // 고개를 들어 도로 앞쪽을 살짝 바라봄
-      tigerHead.userData.baseY = 3.0;
+      tigerHead.userData.baseY = 2.85;
       scooter.add(tigerHead);
 
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.0, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false }));

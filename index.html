@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>난, 택배기사 호랑이 — 3D 그림책</title>
+<meta name="claude:search" content="호랑이 택배기사가 꿈을 배달하는 이야기를 3D로 날아다니며 보는 인터랙티브 그림책이에요. 표지와 네 장면 사이를 카메라가 날아가고, 그림 속 건물과 소품이 입체로 움직여요. 장면마다 떠다니는 택배상자를 눌러 잡으면 점수가 올라가는 작은 게임이 들어 있어요. Three.js 동화책, 스크롤 스토리.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cream:#fffaf0; --ink:#3b2a1c; --teal:#1d5b6c; --orange:#d8711d; --gold:#e5b44a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#1d2f63;font-family:'Gowun Dodum',sans-serif;color:var(--ink)}
+  canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #ui{position:fixed;inset:0;pointer-events:none}
+  #ui button{pointer-events:auto;font-family:'Jua',sans-serif;cursor:pointer;border:0}
+
+  /* 잡은 꿈 카운터 */
+  #counter{position:absolute;top:20px;left:22px;display:flex;align-items:center;gap:8px;
+    padding:9px 16px 9px 12px;border-radius:999px;background:rgba(255,250,240,.86);
+    box-shadow:0 6px 20px rgba(20,30,70,.25);font-family:'Jua',sans-serif;font-size:18px;color:var(--teal);
+    backdrop-filter:blur(6px)}
+  #counter .star{font-size:20px;filter:drop-shadow(0 0 4px #ffd76a)}
+  #counter b{color:var(--orange);font-size:22px;min-width:1.2em;text-align:center;display:inline-block}
+  #counter.bump b{animation:bump .5s ease}
+  @keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.6) rotate(-8deg)}100%{transform:scale(1)}}
+
+  #toast{position:absolute;top:70px;left:22px;padding:7px 14px;border-radius:14px;background:rgba(29,91,108,.9);
+    color:#fff;font-size:15px;opacity:0;transform:translateY(-6px);transition:.35s}
+  #toast.show{opacity:1;transform:none}
+
+  /* 진행 점 */
+  #dots{position:absolute;right:22px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px}
+  #dots button{width:14px;height:14px;border-radius:50%;background:rgba(255,250,240,.55);
+    box-shadow:0 0 0 2px rgba(255,255,255,.35);transition:.3s;position:relative}
+  #dots button.on{background:var(--gold);box-shadow:0 0 0 3px #fff,0 0 14px #ffd76a;transform:scale(1.25)}
+  #dots button span{position:absolute;right:24px;top:50%;transform:translateY(-50%);white-space:nowrap;
+    font-size:14px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6);opacity:0;transition:.2s}
+  #dots button:hover span{opacity:1}
+
+  /* 장면 글 */
+  .cap{position:absolute;left:clamp(16px,3vw,40px);bottom:clamp(18px,5vh,44px);width:min(310px,30vw);
+    padding:12px 16px 12px;border-radius:16px;background:rgba(255,250,240,.86);
+    box-shadow:0 10px 30px rgba(15,25,60,.25);backdrop-filter:blur(8px);
+    opacity:0;transform:translateY(12px);transition:opacity .6s ease,transform .6s ease}
+  .cap.show{opacity:1;transform:none}
+  .cap .no{display:inline-block;font-family:'Jua',sans-serif;font-size:11px;letter-spacing:.05em;color:#fff;
+    background:var(--orange);padding:2px 8px;border-radius:999px;margin-bottom:5px}
+  .cap h2{font-family:'Jua',sans-serif;font-weight:400;font-size:clamp(16px,1.45vw,20px);line-height:1.25;color:var(--teal);margin-bottom:4px}
+  .cap p{font-size:clamp(12px,.9vw,13px);line-height:1.5;word-break:keep-all}
+  .cap p em{font-style:normal;color:var(--orange);font-weight:700}
+  .cap .btn{margin-top:8px;padding:6px 14px;border-radius:999px;background:var(--teal);color:#fff;font-size:14px;
+    box-shadow:0 6px 16px rgba(29,91,108,.35);transition:transform .2s}
+  .cap .btn:hover{transform:translateY(-2px) scale(1.03)}
+
+  /* 표지 */
+  .cap.cover{left:50%;bottom:clamp(14px,3vh,30px);width:auto;padding:0;background:none;box-shadow:none;backdrop-filter:none;
+    transform:translateX(-50%) translateY(12px);text-align:center}
+  .cap.cover.show{transform:translateX(-50%)}
+  .cap.cover .btn{margin:0;font-size:20px;padding:13px 30px;background:var(--orange);box-shadow:0 8px 24px rgba(216,113,29,.45)}
+
+
+  /* 글 상자 아래 달리기 띠: 호랑이가 택배상자를 쫓아 달려요 */
+  .run{position:relative;height:40px;margin:8px -16px -12px;border-radius:0 0 16px 16px;overflow:hidden;
+    background:linear-gradient(180deg,rgba(255,255,255,0),rgba(229,180,74,.2));border-top:1.5px dashed rgba(29,91,108,.22)}
+  .run .road{position:absolute;left:0;right:0;bottom:6px;height:2px;border-radius:2px;
+    background:repeating-linear-gradient(90deg,rgba(29,91,108,.3) 0 16px,transparent 16px 28px);animation:road .45s linear infinite}
+  @keyframes road{to{background-position:-28px 0}}
+  .runner{position:absolute;bottom:5px;left:-110px;width:100px;height:36px;animation:across 7.5s linear infinite}
+  @keyframes across{to{left:calc(100% + 20px)}}
+  .runner .tw{position:absolute;left:0;bottom:0;width:34px;height:34px;transform:scaleX(-1)}
+  .runner .tiger{width:100%;height:100%;display:block;transform-origin:50% 100%;animation:hop .3s ease-in-out infinite alternate;
+    filter:drop-shadow(0 3px 2px rgba(60,40,20,.25))}
+  @keyframes hop{from{transform:translateY(0) rotate(-4deg) scale(1.04,.94)}to{transform:translateY(-4px) rotate(5deg) scale(.97,1.05)}}
+  .runner .dust{position:absolute;right:-2px;bottom:1px;width:7px;height:7px;border-radius:50%;background:rgba(214,186,140,.75);
+    animation:dust .6s ease-out infinite}
+  .runner .dust:nth-child(2){animation-delay:.2s;bottom:6px}
+  .runner .dust:nth-child(3){animation-delay:.4s}
+  @keyframes dust{from{transform:translate(0,0) scale(.3);opacity:.9}to{transform:translate(16px,-5px) scale(1.4);opacity:0}}
+  .runner .pbox{position:absolute;left:50px;bottom:1px;width:28px;height:26px;animation:lead 1.6s ease-in-out infinite alternate}
+  @keyframes lead{from{transform:translateX(0)}to{transform:translateX(9px)}}
+  .runner .pbox .b{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 100%;animation:boxhop .26s ease-in-out infinite alternate}
+  @keyframes boxhop{from{transform:translateY(0) rotate(3deg)}to{transform:translateY(-5px) rotate(-6deg)}}
+  .runner .pbox .w{position:absolute;left:-11px;top:-2px;width:16px;transform-origin:100% 70%;animation:flap .14s ease-in-out infinite alternate}
+  @keyframes flap{from{transform:rotate(-14deg) scaleY(1)}to{transform:rotate(18deg) scaleY(.55)}}
+  .runner .zz{position:absolute;left:22px;top:-9px;font-size:10px;white-space:nowrap;color:var(--orange);font-family:'Jua',sans-serif;animation:pop 1.6s ease-in-out infinite}
+  @keyframes pop{0%,60%{opacity:0;transform:translateY(4px)}75%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-6px)}}
+  #hint{position:absolute;left:50%;top:24px;transform:translateX(-50%);font-size:14px;color:#fff;
+    background:rgba(20,30,60,.45);padding:7px 16px;border-radius:999px;white-space:nowrap;transition:opacity .8s}
+  #hint.hide{opacity:0}
+
+  /* 로딩 */
+  #loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    background:radial-gradient(circle at 50% 40%,#fff6e4,#f3dfc0);z-index:5;transition:opacity .8s}
+  #loading.done{opacity:0;pointer-events:none}
+  #loading .spin{font-size:46px;animation:spin 1.6s linear infinite;filter:drop-shadow(0 0 10px #ffd76a)}
+  #loading p{font-family:'Jua',sans-serif;font-size:20px;color:var(--teal)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  @media (max-width:1000px){ #hint{top:74px} }
+  @media (max-width:760px){
+    .cap{left:10px;right:10px;width:auto;bottom:14px;padding:10px 14px}
+    .cap h2{font-size:17px}
+    .cap p{font-size:12px}
+    #dots{right:12px}
+    #hint{font-size:12px}
+    .run{margin:6px -14px -10px}
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body class="at-cover">
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <div id="counter"><span class="star">⭐</span>점수 <b id="cnt">0</b>점</div>
+  <div id="toast"></div>
+  <nav id="dots"></nav>
+
+  <section class="cap cover" data-i="0">
+    <button class="btn" data-go="1">출발하기 →</button>
+  </section>
+
+  <section class="cap" data-i="1">
+    <span class="no">01 · 구름 위 배달길</span>
+    <h2>오늘의 배달은 아주 특별해요</h2>
+    <p>상자 안에는 아이들이 밤새 꾼 <em>꿈</em>이 담겨 있어요.<br>날개 달린 상자를 꼭 안고, 호랑이는 분홍 구름 위를 힘껏 달려요.</p>
+  </section>
+
+  <section class="cap" data-i="2">
+    <span class="no">02 · 꿈의 유리벽</span>
+    <h2>앗, 상자가 텅 비었어요!</h2>
+    <p>유리벽 속 요리사, 비행사, 우주 탐험가의 꿈들이 반짝이며 흩어져 버렸어요.<br>호랑이는 턱을 괴고 <em>단서</em>를 찾아요.</p>
+  </section>
+
+  <section class="cap" data-i="3">
+    <span class="no">03 · 꿈 공장의 밤</span>
+    <h2>도망친 꿈들을 잡아라!</h2>
+    <p>고래도, 케이크도, 공룡도 레일 위를 신나게 달아나요.<br>날아다니는 상자를 <em>눌러서</em> 호랑이와 함께 꿈을 붙잡아 주세요!</p>
+  </section>
+
+  <section class="cap" data-i="4">
+    <span class="no">04 · 별빛 우체국</span>
+    <h2>꿈을 포장하고 별 도장 콩!</h2>
+    <p>되찾은 꿈을 하나하나 정성껏 포장했어요. 오늘 모은 점수는 <em><span id="final">0</span>점</em>이에요.<br>이제 꿈은 주인을 찾아 다시 날아갈 거예요.</p>
+    <button class="btn" data-go="0">처음으로 ↺</button>
+  </section>
+
+  <div id="hint">휠 · 방향키 · 밀어서 넘기기 &nbsp;|&nbsp; 날아다니는 상자를 눌러 꿈을 잡아요</div>
+</div>
+
+<div id="loading"><div class="spin">⭐</div><p>그림책을 펼치는 중…</p></div>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ------------------------------------------------------------------
+   기본 설정
+------------------------------------------------------------------ */
+const IMG = {
+  tiger:   'assets/tiger.webp',
+};
+const GAP = 60;          // 장면 사이 거리
+const IMG_DIST = 30;     // 카메라 정지 위치 → 그림 판 거리
+const N = 5;
+const stopZ = i => -i * GAP;
+const planeZ = i => stopZ(i) - IMG_DIST;
+
+// 셰이더에 그대로 쓰는 sRGB 값
+const raw = hex => new THREE.Color().setStyle(hex, THREE.LinearSRGBColorSpace);
+
+const SCENES = [
+  { sky:['#22397f','#f1c4bf'], sparkle:['#fff3c4','#ffd3e6','#ffffff'] },
+  { sky:['#3a6ccc','#f6d9d2'], sparkle:['#fff3c4','#ffd1e3','#ffffff'], planes:3 },
+  { sky:['#2b6884','#cdeef2'], sparkle:['#bff3ff','#e8d7ff','#ffffff'], planes:1 },
+  { sky:['#0d1d3b','#3c6c84'], sparkle:['#9ff7ff','#ffe9a8','#c9b8ff'], planes:3 },
+  { sky:['#d9bf94','#fff3df'], sparkle:['#ffe39a','#fff5dc','#ffc9d9'], planes:1 },
+];
+
+const DREAMS = ['요리사의 꿈','비행사의 꿈','우주 탐험가의 꿈','과학자의 꿈','화가의 꿈','제빵사의 꿈',
+  '동물 박사의 꿈','작가의 꿈','발레리나의 꿈','고래 박사의 꿈','정원사의 꿈','축구 선수의 꿈'];
+
+/* ------------------------------------------------------------------
+   렌더러 · 장면 · 카메라
+------------------------------------------------------------------ */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 600);
+
+scene.add(new THREE.HemisphereLight('#ffffff', '#b7a6df', 1.7));
+const sun = new THREE.DirectionalLight('#fff0d4', 2.2);
+sun.position.set(5, 10, 8);
+scene.add(sun);
+
+const manager = new THREE.LoadingManager();
+manager.onLoad = () => document.getElementById('loading').classList.add('done');
+manager.onError = url => { document.querySelector('#loading p').textContent = '그림을 불러오지 못했어요: ' + url; };
+const loader = new THREE.TextureLoader(manager);
+function loadTex(url){
+  const t = loader.load(url);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+
+/* ------------------------------------------------------------------
+   캔버스 텍스처 도우미
+------------------------------------------------------------------ */
+function canvasTex(size, draw){
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function starPath(g, x, y, r, inner = 0.45, pts = 5, rot = -Math.PI / 2){
+  g.beginPath();
+  for (let i = 0; i < pts * 2; i++){
+    const rr = i % 2 ? r * inner : r, a = rot + i * Math.PI / pts;
+    g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  g.closePath();
+}
+// 반짝이(빛 번짐 + 십자 광채)
+const sparkleTex = canvasTex(64, (g, s) => {
+  const h = s / 2;
+  const rg = g.createRadialGradient(h, h, 0, h, h, h);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(.18, 'rgba(255,255,255,.75)');
+  rg.addColorStop(.45, 'rgba(255,255,255,.12)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, s, s);
+  g.fillStyle = 'rgba(255,255,255,.9)';
+  starPath(g, h, h, h * .95, .09, 4, 0); g.fill();
+});
+// 몽실 구름
+const cloudTex = canvasTex(256, (g, s) => {
+  const puffs = [[.5,.55,.32],[.32,.6,.22],[.68,.6,.24],[.42,.42,.22],[.6,.44,.2],[.2,.66,.14],[.8,.67,.15]];
+  for (const [x, y, r] of puffs){
+    const rg = g.createRadialGradient(x*s, y*s, 0, x*s, y*s, r*s);
+    rg.addColorStop(0, 'rgba(255,255,255,.95)'); rg.addColorStop(.6, 'rgba(255,255,255,.55)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, s, s);
+  }
+});
+// 빛줄기
+const rayTex = canvasTex(128, (g, s) => {
+  const lg = g.createLinearGradient(0, 0, s, 0);
+  lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(.5, 'rgba(255,255,255,.9)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = lg; g.fillRect(0, 0, s, s);
+  const vg = g.createLinearGradient(0, 0, 0, s);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(.25, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-in'; g.fillStyle = vg; g.fillRect(0, 0, s, s);
+});
+
+/* ------------------------------------------------------------------
+   하늘(그라데이션 구) — 장면에 따라 색이 바뀜
+------------------------------------------------------------------ */
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { top:{ value: raw(SCENES[0].sky[0]) }, bottom:{ value: raw(SCENES[0].sky[1]) } },
+  vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `uniform vec3 top; uniform vec3 bottom; varying vec3 vP;
+    void main(){ float h = normalize(vP).y; vec3 c = mix(bottom, top, smoothstep(-.35,.55,h));
+      c += vec3(1.,.85,.7)*.08*smoothstep(.2,-.2,abs(h+.05)-.15); gl_FragColor = vec4(c,1.); }`,
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), skyMat);
+sky.renderOrder = -10;
+scene.add(sky);
+
+/* ------------------------------------------------------------------
+   입체 그림: 깊이 지도로 튀어나오는 배경 + 따로 움직이는 소품
+   (소품을 오려낸 자리는 메운 배경 *_bg.webp 를 사용)
+------------------------------------------------------------------ */
+const PIC_SRC = {
+  poster:  ['assets/poster_bg.webp',  'assets/depth/poster.webp',  1086 / 1448],
+  sky:     ['assets/sky_bg.webp',     'assets/depth/sky.webp',     1.5],
+  glass:   ['assets/glass_bg.webp',   'assets/depth/glass.webp',   1.5],
+  factory: ['assets/factory_bg.webp', 'assets/depth/factory.webp', 1.5],
+  office:  ['assets/office_bg.webp',  'assets/depth/office.webp',  1.5],
+};
+const PROPS = {
+  poster: [
+    { k: 'gift', src: 'assets/props/poster_gift.webp', anim: 'float', r: [0.0543, 0.2997, 0.3462, 0.4903], d: 0.298 },
+    { k: 'whale', src: 'assets/props/poster_whale.webp', anim: 'swim', r: [0.3637, 0.4296, 0.5, 0.4793], d: 0.0 },
+    { k: 'tiger', src: 'assets/props/poster_tiger.webp', anim: 'bob', r: [0.4033, 0.529, 0.9245, 0.9323], d: 0.408 },
+    { k: 'plane', src: 'assets/props/poster_plane.webp', anim: 'glide', r: [0.5589, 0.0511, 0.6317, 0.0919], d: 0.122 }
+  ],
+  sky: [
+    { k: 'whale', src: 'assets/props/sky_whale.webp', anim: 'swim', r: [0.5475, 0.1797, 0.6667, 0.2803], d: 0.4 },
+    { k: 'giftL', src: 'assets/props/sky_giftL.webp', anim: 'float', r: [0.6491, 0.1182, 0.7096, 0.1982], d: 0.286 },
+    { k: 'giftR', src: 'assets/props/sky_giftR.webp', anim: 'float', r: [0.86, 0.1094, 0.9375, 0.1982], d: 0.165 },
+    { k: 'plane', src: 'assets/props/sky_plane.webp', anim: 'glide', r: [0.8743, 0.0117, 0.9128, 0.0713], d: 0.035 },
+    { k: 'isle', src: 'assets/props/sky_isle.webp', anim: 'float', r: [0.3268, 0.4883, 0.4245, 0.6279], d: 0.027 }
+  ],
+  glass: [
+    { k: 'tiger', src: 'assets/props/glass_tiger.webp', anim: 'sway', r: [0.4909, 0.4639, 0.763, 0.9424], d: 0.49 },
+    { k: 'gear', src: 'assets/props/glass_gear.webp', anim: 'spin', r: [0.7747, 0.6836, 0.8984, 0.8691], d: 0.435 }
+  ],
+  factory: [
+    { k: 'cake', src: 'assets/props/factory_cake.webp', anim: 'float', r: [0.6641, 0.2012, 0.7656, 0.3125], d: 0.188 },
+    { k: 'plane', src: 'assets/props/factory_plane.webp', anim: 'glide', r: [0.7161, 0.2891, 0.8145, 0.4102], d: 0.208 }
+  ],
+  office: [
+    { k: 'star', src: 'assets/props/office_star.webp', anim: 'swing', r: [0.6471, 0.0381, 0.6908, 0.124], d: 0.063 }
+  ]
+};
+const DEPTH_POW = 1.3;
+function depthMat(mapUrl, depthUrl, amt){
+  const dtex = loader.load(depthUrl);   // 깊이는 색 변환 없이
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    uniforms: { map: { value: loadTex(mapUrl) }, dmap: { value: dtex }, uAmt: { value: amt }, uOp: { value: 1 } },
+    vertexShader: `uniform sampler2D dmap; uniform float uAmt; varying vec2 vUv;
+      void main(){ vUv = uv; float d = texture2D(dmap, uv).r; vec3 p = position; p.z += pow(d, ${DEPTH_POW.toFixed(2)}) * uAmt;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `uniform sampler2D map; uniform float uOp; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb, uOp);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+// 높이 1 기준의 그림 묶음(바깥에서 균일하게 키움)
+function makePicture(key, amt){
+  const [bgUrl, dUrl, aspect] = PIC_SRC[key];
+  const g = new THREE.Group();
+  const mat = depthMat(bgUrl, dUrl, amt);
+  g.add(new THREE.Mesh(new THREE.PlaneGeometry(aspect, 1, Math.round(aspect * 160), 160), mat));
+  const props = [];
+  for (const p of PROPS[key] || []){
+    const [u0, v0, u1, v1] = p.r, w = (u1 - u0) * aspect, h = v1 - v0;
+    const geo = new THREE.PlaneGeometry(w, h);
+    const pivot = p.anim === 'sway' ? 'bottom' : p.anim === 'swing' ? 'top' : 'center';
+    if (pivot === 'bottom') geo.translate(0, h / 2, 0);
+    if (pivot === 'top') geo.translate(0, -h / 2, 0);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: loadTex(p.src), transparent: true, depthWrite: false, toneMapped: false }));
+    const x = ((u0 + u1) / 2 - .5) * aspect;
+    const y = pivot === 'bottom' ? .5 - v1 : pivot === 'top' ? .5 - v0 : .5 - (v0 + v1) / 2;
+    const z = Math.pow(p.d, DEPTH_POW) * amt + amt * .3 + .02;   // 배경보다 조금 앞
+    m.position.set(x, y, z);
+    m.renderOrder = 2;
+    m.userData = { anim: p.anim, base: m.position.clone(), ph: Math.random() * 6.28 };
+    g.add(m); props.push(m);
+  }
+  g.userData = { mat, props, aspect };
+  return g;
+}
+function setPicOpacity(g, o){
+  g.userData.mat.uniforms.uOp.value = o;
+  for (const m of g.userData.props) m.material.opacity = o;
+}
+// 소품 움직임 (단위: 그림 높이 = 1)
+function animateProps(g, t){
+  for (const m of g.userData.props){
+    const u = m.userData, b = u.base, ph = u.ph;
+    m.position.copy(b); m.rotation.z = 0; m.scale.setScalar(1);
+    switch (u.anim){
+      case 'float': m.position.y += Math.sin(t * .9 + ph) * .012; m.rotation.z = Math.sin(t * .7 + ph) * .05; break;
+      case 'swim':  m.position.x += Math.sin(t * .35 + ph) * .018; m.position.y += Math.sin(t * .7 + ph) * .008;
+                    m.rotation.z = Math.cos(t * .7 + ph) * .06; break;
+      case 'glide': m.position.x += Math.sin(t * .5 + ph) * .02; m.position.y += Math.cos(t * .5 + ph) * .01;
+                    m.rotation.z = Math.sin(t * .5 + ph) * .1; break;
+      case 'bob':   m.position.y += Math.abs(Math.sin(t * 2.2 + ph)) * .008; m.rotation.z = Math.sin(t * 1.1 + ph) * .02; break;
+      case 'sway':  m.rotation.z = Math.sin(t * 1.1 + ph) * .022; m.scale.y = 1 + Math.sin(t * 2.2 + ph) * .006; break;
+      case 'swing': m.rotation.z = Math.sin(t * 1.6 + ph) * .2; break;
+      case 'spin':  m.rotation.z = -t * .35; break;
+    }
+  }
+}
+
+const PIC_KEYS = [null, 'sky', 'glass', 'factory', 'office'];
+const DEPTH_AMT = .22;          // 배경이 튀어나오는 정도(그림 높이 대비)
+const planes = [];              // {group, i}
+for (let i = 1; i < N; i++){
+  const group = makePicture(PIC_KEYS[i], DEPTH_AMT);
+  group.position.set(0, 0, planeZ(i));
+  scene.add(group); planes.push({ group, i, aspect: 1.5 });
+}
+
+// 표지 카드(포스터도 입체 + 소품 움직임)
+const cover = new THREE.Group();
+const POSTER_H = 11, POSTER_W = POSTER_H * 1086 / 1448;
+const posterPic = makePicture('poster', .12);
+{
+  posterPic.scale.setScalar(POSTER_H); posterPic.position.z = .16;
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(POSTER_W + .5, POSTER_H + .5, .28),
+    new THREE.MeshStandardMaterial({ color: '#e2b552', metalness: .55, roughness: .32, transparent: true }));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkleTex, color: '#ffe3a0', transparent: true,
+    opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.scale.set(POSTER_W * 2.3, POSTER_H * 1.9, 1); glow.position.z = -.5;
+  cover.add(glow, frame, posterPic);
+  cover.userData.fade = [frame.material, glow.material];
+}
+const coverZ = -16;
+cover.position.set(0, .55, coverZ);
+scene.add(cover);
+
+/* ------------------------------------------------------------------
+   반짝이는 별가루(전 구간)
+------------------------------------------------------------------ */
+const starMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { uTime:{ value:0 }, uPR:{ value: renderer.getPixelRatio() }, uTex:{ value: sparkleTex } },
+  vertexShader: `attribute float aPhase; attribute float aSize; attribute vec3 aColor;
+    uniform float uTime; uniform float uPR; varying vec3 vC; varying float vA;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.);
+      float tw = .5+.5*sin(uTime*(1.2+aPhase*1.8)+aPhase*40.);
+      gl_PointSize = aSize*uPR*(260./-mv.z)*(.55+.45*tw);
+      vA = (.35+.65*tw)*smoothstep(.6,5.,-mv.z); vC = aColor; gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `uniform sampler2D uTex; varying vec3 vC; varying float vA;
+    void main(){ vec4 t = texture2D(uTex, gl_PointCoord); gl_FragColor = vec4(vC*t.rgb, t.a*vA); }`,
+});
+{
+  const COUNT = 2600, pos = [], col = [], ph = [], sz = [];
+  const zMin = planeZ(N-1) + 1, zMax = 12;
+  for (let k = 0; k < COUNT; k++){
+    const z = THREE.MathUtils.lerp(zMin, zMax, Math.random());
+    // 어느 그림 판 앞에 있는지 → 그 장면의 색
+    const si = THREE.MathUtils.clamp(Math.round((-z - IMG_DIST * .5) / GAP), 0, N-1);
+    // 그림 판 바로 뒤(가려지는 구역)는 피함
+    let x = (Math.random()*2-1) * 24, y = (Math.random()*2-1) * 14;
+    pos.push(x, y, z);
+    const c = raw(SCENES[si].sparkle[k % 3]); col.push(c.r, c.g, c.b);
+    ph.push(Math.random()); sz.push(Math.random() < .08 ? 2.2 + Math.random()*1.6 : .5 + Math.random()*1.1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aPhase', new THREE.Float32BufferAttribute(ph, 1));
+  g.setAttribute('aSize', new THREE.Float32BufferAttribute(sz, 1));
+  const pts = new THREE.Points(g, starMat); pts.frustumCulled = false; pts.renderOrder = 1;
+  scene.add(pts);
+}
+
+/* ------------------------------------------------------------------
+   구름 터널(장면과 장면 사이) + 표지 주변 구름
+------------------------------------------------------------------ */
+const clouds = [];
+function addCloud(x, y, z, s, color, op, seg = -1){
+  const m = new THREE.SpriteMaterial({ map: cloudTex, color, transparent: true, opacity: op, depthWrite: false, toneMapped: false });
+  const sp = new THREE.Sprite(m); sp.position.set(x, y, z); sp.scale.set(s * 1.6, s, 1);
+  sp.userData = { base: op, seg, x, y, ph: Math.random() * 6.28, sp: .2 + Math.random() * .3 };
+  scene.add(sp); clouds.push(sp);
+}
+const cloudCols = [['#ffffff','#ffd9e6','#e6dcff'], ['#ffffff','#ffe1ea','#e3e4ff'], ['#e9fbff','#d7ecff','#ffffff'],
+                   ['#9fc3d6','#c9d7ff','#e9f3ff'], ['#fff6e6','#ffe9cf','#ffffff']];
+for (let i = 0; i < N; i++){
+  const z0 = i === 0 ? coverZ - 1.5 : planeZ(i) - 1.5;
+  const cols = cloudCols[Math.min(i + 1, N - 1)];
+  if (i < N - 1){
+    for (let k = 0; k < 46; k++){
+      const z = z0 - Math.random() * (i === 0 ? 38 : 20);
+      const side = Math.random() < .5 ? -1 : 1;
+      const x = side * (1.5 + Math.random() * 20), y = (Math.random() * 2 - 1) * 11;
+      addCloud(x, y, z, 7 + Math.random() * 12, cols[k % 3], (i === 0 ? .3 : .55) + Math.random() * .35, i);
+    }
+  }
+}
+// 표지 테두리 구름
+for (let k = 0; k < 22; k++){
+  const a = Math.random() * Math.PI * 2;
+  addCloud(Math.cos(a) * (9 + Math.random() * 9), Math.sin(a) * 7 - 2, coverZ - 1.5 - Math.random() * 5,
+    5 + Math.random() * 7, ['#ffffff','#ffd9e6','#efe3ff'][k % 3], .6 + Math.random() * .3);
+}
+
+/* ------------------------------------------------------------------
+   흩날리는 조각들(꽃잎 · 유리 조각 · 별 색종이)
+------------------------------------------------------------------ */
+const flutters = [];
+function makeFlutter({ count, geo, color, center, spread, fall, additive = false, opacity = .9 }){
+  const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity, depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false });
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false; mesh.renderOrder = 1;
+  const st = [];
+  for (let k = 0; k < count; k++){
+    st.push({ x: center.x + (Math.random()*2-1) * spread.x, y: center.y + (Math.random()*2-1) * spread.y,
+      z: center.z + (Math.random()*2-1) * spread.z, vy: fall * (.5 + Math.random()), ph: Math.random() * 6.28,
+      rx: Math.random() * 6.28, ry: Math.random() * 6.28, rs: .8 + Math.random() * 2, s: .6 + Math.random() * .8 });
+  }
+  scene.add(mesh);
+  flutters.push({ mesh, st, center, spread, dummy: new THREE.Object3D() });
+}
+const petalShape = new THREE.Shape();
+petalShape.moveTo(0, -.22); petalShape.bezierCurveTo(.2, -.1, .18, .18, 0, .24); petalShape.bezierCurveTo(-.18, .18, -.2, -.1, 0, -.22);
+const shardShape = new THREE.Shape(); shardShape.moveTo(0, .3); shardShape.lineTo(.17, -.2); shardShape.lineTo(-.12, -.14); shardShape.closePath();
+const starShape = new THREE.Shape();
+for (let k = 0; k < 10; k++){ const r = k % 2 ? .1 : .24, a = -Math.PI/2 + k * Math.PI / 5; k ? starShape.lineTo(Math.cos(a)*r, Math.sin(a)*r) : starShape.moveTo(Math.cos(a)*r, Math.sin(a)*r); }
+
+makeFlutter({ count: 320, geo: new THREE.ShapeGeometry(petalShape), color: '#ffc3d8',
+  center: new THREE.Vector3(0, 0, stopZ(1) - 17), spread: new THREE.Vector3(20, 12, 9), fall: .9 });
+makeFlutter({ count: 200, geo: new THREE.ShapeGeometry(shardShape), color: '#bdf3ff', additive: true, opacity: .55,
+  center: new THREE.Vector3(0, 0, stopZ(2) - 17), spread: new THREE.Vector3(20, 12, 9), fall: .35 });
+makeFlutter({ count: 160, geo: new THREE.ShapeGeometry(shardShape), color: '#d9c8ff', additive: true, opacity: .5,
+  center: new THREE.Vector3(0, 0, stopZ(3) - 17), spread: new THREE.Vector3(20, 12, 9), fall: -.4 });
+makeFlutter({ count: 220, geo: new THREE.ShapeGeometry(starShape), color: '#f4c552',
+  center: new THREE.Vector3(0, 0, stopZ(4) - 17), spread: new THREE.Vector3(20, 12, 9), fall: .6 });
+
+// 유리벽 장면의 빛줄기
+const rays = [];
+for (let k = 0; k < 6; k++){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2 + Math.random() * 2.5, 34),
+    new THREE.MeshBasicMaterial({ map: rayTex, color: '#dff8ff', transparent: true, opacity: .16, blending: THREE.AdditiveBlending,
+      depthWrite: false, toneMapped: false }));
+  m.position.set(-14 + k * 3.2, 4, stopZ(2) - 20 + k * .8);
+  m.rotation.z = -.42;
+  m.userData.ph = Math.random() * 6.28;
+  scene.add(m); rays.push(m);
+}
+
+/* ------------------------------------------------------------------
+   원본과 같은 골판지 택배상자(날개 · 나무 다리 · 웃는 얼굴)
+------------------------------------------------------------------ */
+function kraft(g, w, h, shade = 0){
+  const lg = g.createLinearGradient(0, 0, w, h);
+  lg.addColorStop(0, shade ? '#c2904f' : '#dcae6c'); lg.addColorStop(1, shade ? '#a8773d' : '#c69454');
+  g.fillStyle = lg; g.fillRect(0, 0, w, h);
+  for (let k = 0; k < w * h / 70; k++){        // 종이 결
+    g.fillStyle = `rgba(${Math.random() < .5 ? '95,60,25' : '255,235,200'},${Math.random() * .09})`;
+    g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 2 + Math.random() * 6);
+  }
+}
+function tape(g, x, y, w, h){
+  g.fillStyle = 'rgba(238,218,168,.88)'; g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + w * .12, y, Math.max(2, w * .1), h);
+  g.strokeStyle = 'rgba(150,110,60,.35)'; g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
+}
+function drawFace(g, cx, cy, k){
+  for (const dx of [-66, 66]){ g.fillStyle = 'rgba(240,120,110,.5)'; g.beginPath(); g.ellipse(cx + dx*k, cy + 30*k, 18*k, 12*k, 0, 0, 7); g.fill(); }
+  for (const dx of [-40, 40]){
+    g.fillStyle = '#24170f'; g.beginPath(); g.ellipse(cx + dx*k, cy - 6*k, 13*k, 17*k, 0, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + dx*k + 4*k, cy - 13*k, 5.5*k, 0, 7); g.fill();
+  }
+  g.fillStyle = '#5a1f1c'; g.beginPath(); g.moveTo(cx - 24*k, cy + 22*k); g.quadraticCurveTo(cx, cy + 26*k, cx + 24*k, cy + 22*k);
+  g.quadraticCurveTo(cx + 20*k, cy + 64*k, cx, cy + 64*k); g.quadraticCurveTo(cx - 20*k, cy + 64*k, cx - 24*k, cy + 22*k); g.fill();
+  g.fillStyle = '#f07c86'; g.beginPath(); g.ellipse(cx, cy + 52*k, 13*k, 8*k, 0, 0, 7); g.fill();
+}
+function cardTex(kind){
+  return canvasTex(256, (g, s) => {
+    kraft(g, s, s, kind === 'side' || kind === 'bottom' ? 1 : 0);
+    g.strokeStyle = 'rgba(110,70,30,.45)'; g.lineWidth = 7; g.strokeRect(3, 3, s - 6, s - 6);
+    if (kind === 'top'){ tape(g, s/2 - 26, 0, 52, s); tape(g, 8, 10, 46, 30); tape(g, s - 54, s - 40, 46, 30); }
+    if (kind === 'front'){ tape(g, s/2 - 26, 0, 52, 46); tape(g, 8, s - 44, 40, 34); drawFace(g, s/2, 132, 1); }
+    if (kind === 'side'){ tape(g, s/2 - 26, 0, 52, 56); tape(g, s - 50, s - 46, 40, 34); }
+  });
+}
+// 띠 애니메이션용 2D 상자 그림
+function boxSprite(){
+  const c = document.createElement('canvas'); c.width = 240; c.height = 220; const g = c.getContext('2d');
+  const F = { x: 20, y: 70, w: 160, h: 130 }, D = 40;      // 앞면, 깊이
+  g.save(); g.beginPath(); g.moveTo(F.x, F.y); g.lineTo(F.x + D, F.y - D); g.lineTo(F.x + F.w + D, F.y - D); g.lineTo(F.x + F.w, F.y); g.closePath(); g.clip();
+  g.translate(F.x, F.y - D); kraft(g, F.w + D, D); tape(g, F.w / 2 - 6, 0, 40, D); g.restore();
+  g.save(); g.beginPath(); g.moveTo(F.x + F.w, F.y); g.lineTo(F.x + F.w + D, F.y - D); g.lineTo(F.x + F.w + D, F.y + F.h - D); g.lineTo(F.x + F.w, F.y + F.h); g.closePath(); g.clip();
+  g.translate(F.x + F.w, F.y - D); kraft(g, D, F.h + D, 1); g.restore();
+  g.save(); g.translate(F.x, F.y); kraft(g, F.w, F.h); tape(g, F.w / 2 - 18, 0, 36, 30); drawFace(g, F.w / 2, 60, .78);
+  g.strokeStyle = 'rgba(110,70,30,.5)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, F.w - 3, F.h - 3); g.restore();
+  g.fillStyle = '#a8743f';                                    // 나무 다리
+  for (const x of [F.x + 30, F.x + F.w - 30]){ g.beginPath(); g.roundRect(x - 12, F.y + F.h - 6, 24, 22, 8); g.fill(); }
+  return c.toDataURL();
+}
+function wingSprite(){
+  const c = document.createElement('canvas'); c.width = 120; c.height = 90; const g = c.getContext('2d');
+  g.translate(118, 60); g.scale(-62, -62);
+  g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(.4, .65, 1.1, .95, 1.7, .85); g.bezierCurveTo(1.35, .62, 1.6, .45, 1.35, .3);
+  g.bezierCurveTo(1.5, .14, 1.25, 0, 1.08, -.05); g.bezierCurveTo(.8, -.22, .4, -.26, 0, -.12); g.closePath();
+  g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = .03; g.strokeStyle = 'rgba(150,140,190,.6)'; g.stroke();
+  return c.toDataURL();
+}
+
+const wingShape = new THREE.Shape();
+wingShape.moveTo(0, 0); wingShape.bezierCurveTo(.4, .65, 1.1, .95, 1.7, .85);
+wingShape.bezierCurveTo(1.35, .62, 1.6, .45, 1.35, .3); wingShape.bezierCurveTo(1.5, .14, 1.25, .0, 1.08, -.05);
+wingShape.bezierCurveTo(.8, -.22, .4, -.26, 0, -.12);
+const wingGeo = new THREE.ShapeGeometry(wingShape, 16);
+const wingMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff4ea', emissiveIntensity: .35, side: THREE.DoubleSide, roughness: .8 });
+const woodMat = new THREE.MeshStandardMaterial({ color: '#a8743f', roughness: .7 });
+const CARD = { front: cardTex('front'), top: cardTex('top'), side: cardTex('side'), bottom: cardTex('bottom') };
+
+const boxes = [], hitTargets = [];
+function makeBox(sceneIdx){
+  const m = k => new THREE.MeshStandardMaterial({ map: CARD[k], roughness: .9 });
+  const side = m('side');
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 1.3), [side, side, m('top'), m('bottom'), m('front'), side]);
+  const g = new THREE.Group(); const inner = new THREE.Group(); g.add(inner); inner.add(body);
+  // 나무 다리(원본처럼 옆으로 삐죽)
+  const peg = new THREE.CylinderGeometry(.13, .13, .32, 12);
+  for (const [x, z] of [[-.86, .38], [.86, .38], [-.86, -.38], [.86, -.38]]){
+    const p = new THREE.Mesh(peg, woodMat); p.position.set(x, -.42, z); p.rotation.z = Math.PI / 2; inner.add(p);
+  }
+  // 날개
+  const wings = [];
+  for (const sx of [1, -1]){
+    const pivot = new THREE.Group(); pivot.position.set(sx * .72, .2, -.1);
+    const w = new THREE.Mesh(wingGeo, wingMat); w.scale.set(sx * .85, .85, 1);
+    pivot.add(w); inner.add(pivot); wings.push({ pivot, sx });
+  }
+  body.userData.box = g;
+  hitTargets.push(body);
+  g.userData = {
+    sceneIdx, wings, inner, caught: false, catchT: 0, respawn: 0, scaleNow: 1,
+    c: new THREE.Vector3(1 + Math.random() * 2, 1.5 + Math.random(), stopZ(sceneIdx) - 16),
+    r: new THREE.Vector3(5, 1.8, 3),
+    speed: (.3 + Math.random() * .1) * (sceneIdx % 2 ? 1 : -1) * (sceneIdx === 3 ? 1.5 : 1),
+    ph: Math.random() * 6.28, size: .95,
+  };
+  scene.add(g); boxes.push(g);
+}
+for (let i = 1; i < N; i++) makeBox(i);
+// 표지에도 한 개
+makeBox(0);
+{ const u = boxes[boxes.length - 1].userData; u.c.set(-7.2, 1.5, coverZ + 4); u.r.set(1.2, 1, 1); u.size = .85; }
+
+/* ------------------------------------------------------------------
+   종이비행기
+------------------------------------------------------------------ */
+const planeGeo = (() => {
+  const v = [ 0,0,1.2,  -.9,.05,-.6,  0,0,-.6,     0,0,1.2,  0,0,-.6,  .9,.05,-.6,
+              0,0,1.2,  0,0,-.6,  0,-.28,-.6,      0,0,1.2,  0,-.28,-.6,  0,0,-.6 ];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals(); return g;
+})();
+const paperMat = new THREE.MeshStandardMaterial({ color: '#f6f2ff', side: THREE.DoubleSide, flatShading: true, roughness: .9,
+  emissive: '#e9e2ff', emissiveIntensity: .25 });
+const paperPlanes = [];
+for (let i = 0; i < N; i++){
+  for (let n = 0; n < (SCENES[i].planes || 0); n++){
+    const m = new THREE.Mesh(planeGeo, paperMat);
+    m.userData = { c: new THREE.Vector3((Math.random()*2-1) * 5, 2 + Math.random() * 3, stopZ(i) - 13 - Math.random() * 8),
+      r: new THREE.Vector3(9 + Math.random() * 5, 1.5 + Math.random(), 4 + Math.random() * 3),
+      speed: (.12 + Math.random() * .1) * (n % 2 ? 1 : -1), ph: Math.random() * 6.28 };
+    m.scale.setScalar(.75);
+    scene.add(m); paperPlanes.push(m);
+  }
+}
+
+/* ------------------------------------------------------------------
+   잡기 효과(별 터짐)
+------------------------------------------------------------------ */
+const bursts = [];
+function burst(at){
+  const COUNT = 70, pos = new Float32Array(COUNT * 3), vel = [];
+  for (let k = 0; k < COUNT; k++){
+    pos.set([at.x, at.y, at.z], k * 3);
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(2 + Math.random() * 5);
+    vel.push(v);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({ map: sparkleTex, color: '#ffe08a', size: .9, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, toneMapped: false });
+  const p = new THREE.Points(g, m); scene.add(p);
+  bursts.push({ p, vel, life: 0 });
+}
+
+/* ------------------------------------------------------------------
+   화면 글 · 진행 점
+------------------------------------------------------------------ */
+const caps = [...document.querySelectorAll('.cap')];
+{
+  const BOX_IMG = boxSprite(), WING_IMG = wingSprite();
+  caps.filter(c => +c.dataset.i > 0).forEach((c, k) => {
+    const run = document.createElement('div'); run.className = 'run';
+    run.innerHTML = `<div class="road"></div>
+      <div class="runner" style="animation-delay:${-k * 1.9}s">
+        <div class="tw"><span class="dust"></span><span class="dust"></span><span class="dust"></span>
+          <img class="tiger" src="${IMG.tiger}" alt="달리는 호랑이"></div>
+        <div class="pbox"><img class="w" src="${WING_IMG}" alt=""><img class="b" src="${BOX_IMG}" alt="도망치는 택배상자"></div>
+        <span class="zz">거기 서!</span>
+      </div>`;
+    c.appendChild(run);
+  });
+}
+const dotsEl = document.getElementById('dots');
+const TITLES = ['표지', '구름 위 배달길', '꿈의 유리벽', '꿈 공장의 밤', '별빛 우체국'];
+const dots = TITLES.map((t, i) => {
+  const b = document.createElement('button'); b.innerHTML = `<span>${t}</span>`; b.setAttribute('aria-label', t);
+  b.onclick = () => go(i); dotsEl.appendChild(b); return b;
+});
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); go(+b.dataset.go); }));
+
+// 점수: 새 페이지를 처음 볼 때 +1, 상자를 잡을 때 +1
+let score = 0;
+const seen = new Set([0]);
+const cntEl = document.getElementById('cnt'), counterEl = document.getElementById('counter');
+const toastEl = document.getElementById('toast'); let toastTimer;
+function addScore(msg){
+  score++; cntEl.textContent = score; document.getElementById('final').textContent = score;
+  counterEl.classList.remove('bump'); void counterEl.offsetWidth; counterEl.classList.add('bump');
+  toastEl.textContent = msg + ' +1점';
+  toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+}
+function addCatch(){ addScore(`✨ ${DREAMS[Math.floor(Math.random() * DREAMS.length)]}을 잡았어요!`); }
+function visitPage(i){
+  if (seen.has(i)) return;
+  seen.add(i); addScore(`📖 ${i}페이지를 읽었어요!`);
+}
+
+/* ------------------------------------------------------------------
+   이동 · 입력
+------------------------------------------------------------------ */
+let target = 0, cur = 0;
+const hintEl = document.getElementById('hint');
+function go(i){
+  target = THREE.MathUtils.clamp(i, 0, N - 1);
+  if (target > 0) hintEl.classList.add('hide');
+}
+let lastWheel = 0;
+addEventListener('wheel', e => {
+  const now = performance.now();
+  if (Math.abs(e.deltaY) < 12 || now - lastWheel < 900) return;
+  lastWheel = now; go(target + Math.sign(e.deltaY));
+}, { passive: true });
+addEventListener('keydown', e => {
+  if (['ArrowDown','ArrowRight','PageDown',' '].includes(e.key)){ e.preventDefault(); go(target + 1); }
+  if (['ArrowUp','ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); go(target - 1); }
+});
+
+const mouse = new THREE.Vector2(), mouseS = new THREE.Vector2(), ndc = new THREE.Vector2(9, 9);
+const ray = new THREE.Raycaster();
+let downAt = null;
+canvas.addEventListener('pointermove', e => {
+  mouse.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
+  ndc.set(mouse.x, -mouse.y);
+});
+canvas.addEventListener('pointerdown', e => { downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', e => {
+  if (!downAt) return;
+  const dx = e.clientX - downAt.x, dy = e.clientY - downAt.y; downAt = null;
+  if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { go(target + (dy < 0 ? 1 : -1)); return; }   // 밀어서 넘기기
+  if (Math.hypot(dx, dy) > 8) return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight * 2 - 1));
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(hitTargets, false).find(h => !h.object.userData.box.userData.caught && h.object.userData.box.visible);
+  if (hit){
+    const b = hit.object.userData.box;
+    b.userData.caught = true; b.userData.catchT = 0;
+    burst(b.position.clone()); addCatch();
+  }
+});
+
+/* ------------------------------------------------------------------
+   크기 맞추기
+------------------------------------------------------------------ */
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  starMat.uniforms.uPR.value = renderer.getPixelRatio();
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  // 그림 판이 언제나 화면을 꽉 채우도록(여유 18%)
+  const vh = 2 * IMG_DIST * t, vw = vh * camera.aspect;
+  for (const p of planes) p.group.scale.setScalar(Math.max(vh * 1.2, vw * 1.2 / p.aspect));
+  // 표지 카드가 화면 안에 들어오도록
+  const d = -coverZ, ch = 2 * d * t, cw = ch * camera.aspect;
+  const s = Math.min(1, (ch * .8) / (POSTER_H + .5), (cw * .86) / (POSTER_W + .5));
+  cover.scale.setScalar(s);
+  cover.userData.y = (ch * .5 - (POSTER_H + .5) * s * .5) * .35;
+}
+addEventListener('resize', resize); resize();
+window.tiger = { go, jump(i){ go(i); cur = target; }, get pos(){ return cur; } };   // 콘솔에서 tiger.go(2) 처럼 이동 가능
+
+/* ------------------------------------------------------------------
+   애니메이션
+------------------------------------------------------------------ */
+const clock = new THREE.Clock();
+const tmpV = new THREE.Vector3(), tmpN = new THREE.Vector3(), lookAt = new THREE.Vector3();
+const skyTop = new THREE.Color(), skyBot = new THREE.Color();
+let shownCap = -1, hoverCheck = 0;
+
+function fadeByDistance(dist, near, far){ return THREE.MathUtils.smoothstep(dist, near, far); }
+
+function tick(){
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+
+  // 카메라 이동(부드럽게)
+  cur += (target - cur) * (1 - Math.exp(-dt * 1.7));
+  if (Math.abs(target - cur) < .0005) cur = target;
+  mouseS.lerp(mouse, 1 - Math.exp(-dt * 3));
+  const travel = Math.sin(cur * Math.PI);               // 장면 사이에서만 0이 아님
+  const camZ = -cur * GAP;
+  const drift = 1 - Math.min(1, Math.abs(travel) * 2);   // 멈춰 있을 때만 천천히 둘러보기
+  camera.position.set(mouseS.x * 1.8 + Math.sin(t * .23) * 1.3 * drift + travel * 2.2 * (Math.floor(cur) % 2 ? -1 : 1),
+                      -mouseS.y * 1.1 + Math.sin(t * .17 + 1) * .6 * drift + Math.abs(travel) * 1.4, camZ);
+  lookAt.set(mouseS.x * .4, -mouseS.y * .25, camZ - IMG_DIST);
+  camera.lookAt(lookAt);
+  camera.rotateZ(travel * .06);
+  sky.position.copy(camera.position);
+
+  // 하늘색
+  const i0 = Math.floor(cur), i1 = Math.min(i0 + 1, N - 1), f = cur - i0;
+  skyTop.copy(raw(SCENES[i0].sky[0])).lerp(raw(SCENES[i1].sky[0]), f);
+  skyBot.copy(raw(SCENES[i0].sky[1])).lerp(raw(SCENES[i1].sky[1]), f);
+  skyMat.uniforms.top.value.copy(skyTop); skyMat.uniforms.bottom.value.copy(skyBot);
+
+  // 그림 판: 카메라가 가까워지면 사라지며 통과
+  for (const p of planes){
+    const d = camZ - p.group.position.z;
+    const o = fadeByDistance(d, 9, 20);
+    p.group.visible = o > .001 && d > 0;
+    if (p.group.visible){ setPicOpacity(p.group, o); animateProps(p.group, t); }
+  }
+  // 표지 카드
+  {
+    const d = camZ - coverZ, o = fadeByDistance(d, 3, 12);
+    cover.visible = o > .001 && d > 0;
+    for (const m of cover.userData.fade) m.opacity = m === cover.children[0].material ? o * .55 : o;
+    if (cover.visible){ setPicOpacity(posterPic, o); animateProps(posterPic, t); }
+    cover.position.y = (cover.userData.y || 0) + Math.sin(t * .9) * .15;
+    cover.rotation.set(-mouseS.y * .12 + Math.sin(t * .7) * .02, mouseS.x * .22, Math.sin(t * .5) * .015);
+  }
+
+  // 구름
+  for (const c of clouds){
+    const u = c.userData, d = camZ - c.position.z;
+    c.position.x = u.x + Math.sin(t * u.sp + u.ph) * .8;
+    c.position.y = u.y + Math.cos(t * u.sp * .8 + u.ph) * .3;
+    // 장면 사이 구름은 다음 장면에 도착하면 걷힘
+    const segF = u.seg < 0 ? 1 : THREE.MathUtils.clamp((u.seg + 1 - cur) * 3, 0, 1);
+    c.material.opacity = u.base * fadeByDistance(d, 1.5, 9) * segF;
+    c.visible = d > .5 && d < 140;
+  }
+
+  // 흩날리는 조각
+  for (const fl of flutters){
+    if (Math.abs(camZ - fl.center.z) > 75){ fl.mesh.visible = false; continue; }
+    fl.mesh.visible = true;
+    fl.st.forEach((s, k) => {
+      s.y -= s.vy * dt; s.x += Math.sin(t * .8 + s.ph) * .4 * dt;
+      if (s.y < fl.center.y - fl.spread.y) s.y += fl.spread.y * 2;
+      if (s.y > fl.center.y + fl.spread.y) s.y -= fl.spread.y * 2;
+      s.rx += s.rs * dt; s.ry += s.rs * .7 * dt;
+      fl.dummy.position.set(s.x, s.y, s.z); fl.dummy.rotation.set(s.rx, s.ry, s.ph);
+      fl.dummy.scale.setScalar(s.s); fl.dummy.updateMatrix(); fl.mesh.setMatrixAt(k, fl.dummy.matrix);
+    });
+    fl.mesh.instanceMatrix.needsUpdate = true;
+  }
+  for (const r of rays) r.material.opacity = .1 + .08 * Math.sin(t * .6 + r.userData.ph);
+
+  // 꿈 상자
+  for (const b of boxes){
+    const u = b.userData;
+    if (u.caught){
+      u.catchT += dt;
+      if (u.catchT < .45){ u.scaleNow = 1 - u.catchT / .45; u.inner.rotation.y += dt * 18; }
+      else if (u.catchT < 4){ u.scaleNow = 0; b.visible = false; }
+      else { u.caught = false; u.ph += 2 + Math.random() * 2; b.visible = true; u.scaleNow = 0; }
+    } else if (u.scaleNow < 1){ u.scaleNow = Math.min(1, u.scaleNow + dt * 1.5); }
+    const a = t * u.speed + u.ph;
+    b.position.set(u.c.x + Math.cos(a) * u.r.x, u.c.y + Math.sin(a * 2) * u.r.y * .5 + Math.sin(t * 2.1 + u.ph) * .18,
+                   u.c.z + Math.sin(a) * u.r.z);
+    const k = u.size * (u.scaleNow < 1 && !u.caught ? THREE.MathUtils.smoothstep(u.scaleNow, 0, 1) * 1.05 : u.scaleNow);
+    b.scale.setScalar(Math.max(k, .0001));
+    tmpV.copy(camera.position); b.lookAt(tmpV);
+    if (!u.caught){
+      u.inner.rotation.set(Math.sin(t * 1.3 + u.ph) * .18, Math.sin(t * .9 + u.ph) * .35, Math.sin(t * 1.7 + u.ph) * .12);
+    }
+    const flap = Math.sin(t * 11 + u.ph);
+    for (const w of u.wings) w.pivot.rotation.set(0, -w.sx * (.15 + .55 * flap), w.sx * .15 * flap);
+  }
+
+  // 종이비행기
+  for (const m of paperPlanes){
+    const u = m.userData, a = t * u.speed + u.ph, a2 = a + .02 * Math.sign(u.speed);
+    const P = (aa, out) => out.set(u.c.x + Math.cos(aa) * u.r.x, u.c.y + Math.sin(aa * 2) * u.r.y, u.c.z + Math.sin(aa) * u.r.z);
+    P(a, m.position); P(a2, tmpN); m.lookAt(tmpN);
+    m.rotateZ(Math.cos(a) * .5 * Math.sign(u.speed));
+  }
+
+  // 별 터짐
+  for (let k = bursts.length - 1; k >= 0; k--){
+    const bu = bursts[k]; bu.life += dt;
+    const pa = bu.p.geometry.attributes.position;
+    bu.vel.forEach((v, j) => { v.multiplyScalar(1 - dt * 2.2); v.y -= dt * 1.2;
+      pa.setXYZ(j, pa.getX(j) + v.x * dt, pa.getY(j) + v.y * dt, pa.getZ(j) + v.z * dt); });
+    pa.needsUpdate = true;
+    bu.p.material.opacity = 1 - bu.life / 1.1;
+    if (bu.life > 1.1){ scene.remove(bu.p); bu.p.geometry.dispose(); bu.p.material.dispose(); bursts.splice(k, 1); }
+  }
+
+  // 마우스가 상자 위에 있으면 손가락 커서
+  if ((hoverCheck += dt) > .08){
+    hoverCheck = 0; ray.setFromCamera(ndc, camera);
+    const h = ray.intersectObjects(hitTargets, false).some(x => x.object.userData.box.visible && !x.object.userData.box.userData.caught);
+    canvas.style.cursor = h ? 'pointer' : 'default';
+  }
+
+  // 화면 글
+  const near = Math.round(cur), show = Math.abs(cur - near) < .22 ? near : -1;
+  if (show !== shownCap){
+    shownCap = show;
+    caps.forEach(c => c.classList.toggle('show', +c.dataset.i === show));
+    if (show > 0) visitPage(show);
+    document.body.classList.toggle('at-cover', show === 0);
+  }
+  dots.forEach((d, i) => d.classList.toggle('on', i === Math.round(cur)));
+
+  starMat.uniforms.uTime.value = t;
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>

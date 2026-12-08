@@ -730,7 +730,7 @@
     function createTigerRider() {
       const scooter = new THREE.Group();   // (이름은 기존 코드와 맞춤) 호랑이 + 오토바이
       const bike = new THREE.Group();      // 오토바이는 비스듬히 돌려 옆모습이 보이게
-      bike.rotation.y = 0.32; bike.scale.setScalar(1.25); scooter.add(bike);
+      bike.rotation.y = 0.85; bike.scale.setScalar(1.25); scooter.add(bike);
       const lam = (c, e) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, e || {}));
       const add = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; (parent || bike).add(m); return m; };
       const BLUE = lam(0x3f8fc4), CORAL = lam(0xf08a7a), GOLD = lam(0xf2c94c, { emissive: 0x4a3600 }), DARK = lam(0x3a3346), CREAM = lam(0xfff3dc);
@@ -764,9 +764,16 @@
         add(new THREE.CylinderGeometry(0.02, 0.02, 0.32, 6), GOLD, x * 0.8, 1.84, -0.84); });
       // 앞 전조등 + 바람막이
       // 둥근 전조등: 금테 + 빛나는 렌즈 + 앞으로 퍼지는 빛
-      const lampRing = add(new THREE.TorusGeometry(0.27, 0.06, 8, 20), GOLD, 0, 1.42, -1.25);
-      add(new THREE.SphereGeometry(0.26, 16, 12), lam(0xfff6c9, { emissive: 0xffd36b, emissiveIntensity: 1 }), 0, 1.42, -1.27).scale.z = 0.6;
-      const beam = add(new THREE.ConeGeometry(0.55, 1.6, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }), 0, 1.38, -2.1);
+      const lampRing = add(new THREE.TorusGeometry(0.36, 0.08, 8, 20), GOLD, 0, 1.42, -1.42);
+      add(new THREE.SphereGeometry(0.34, 16, 12), lam(0xfff6c9, { emissive: 0xffd36b, emissiveIntensity: 1 }), 0, 1.42, -1.45).scale.z = 0.6;
+      {   // 전조등 후광 (멀리서도 반짝이게)
+        const gc = document.createElement('canvas'); gc.width = gc.height = 64; const gg = gc.getContext('2d');
+        const rg = gg.createRadialGradient(32, 32, 0, 32, 32, 32); rg.addColorStop(0, 'rgba(255,248,200,1)'); rg.addColorStop(0.35, 'rgba(255,220,120,.55)'); rg.addColorStop(1, 'rgba(255,210,100,0)');
+        gg.fillStyle = rg; gg.fillRect(0, 0, 64, 64);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        glow.scale.set(1.6, 1.6, 1); glow.position.set(0, 1.42, -1.6); bike.add(glow);
+      }
+      const beam = add(new THREE.ConeGeometry(0.55, 1.6, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }), 0, 1.38, -2.3);
       beam.rotation.x = Math.PI / 2; beam.castShadow = false;
       const shield = add(new THREE.PlaneGeometry(0.8, 0.55), new THREE.MeshLambertMaterial({ color: 0xcdeaff, transparent: true, opacity: 0.45, side: THREE.DoubleSide }), 0, 1.95, -0.95);
       shield.rotation.x = -0.35;
@@ -820,8 +827,8 @@
       tigerGeo.translate(0, TH / 2, 0);
       const tigerMat = new THREE.MeshBasicMaterial({ map: tigerTex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide });
       const tigerHead = new THREE.Mesh(tigerGeo, tigerMat);
-      tigerHead.position.set(-0.05, 3.0, 0.55);
-      tigerHead.rotation.set(-0.7, 0.55, 0);   // 고개를 들어 도로 앞쪽을 살짝 바라봄
+      tigerHead.position.set(-0.3, 3.0, 0.45);
+      tigerHead.rotation.set(-0.65, 0.9, 0);   // 고개를 들어 도로 앞쪽을 살짝 바라봄
       tigerHead.userData.baseY = 3.05;
       scooter.add(tigerHead);
 

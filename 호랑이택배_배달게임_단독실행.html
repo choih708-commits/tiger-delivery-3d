@@ -814,15 +814,15 @@
       tail.position.set(0.35, 1.55, 0.95); tail.rotation.y = Math.PI / 2; tail.rotation.z = -0.4; bike.add(tail);
       for (let k = 0; k < 3; k++) { const b = add(new THREE.TorusGeometry(0.08, 0.03, 6, 10), lam(0x3a2516), 0, 0, 0, tail); b.position.set(Math.cos(0.6 + k * 0.9) * 0.42, Math.sin(0.6 + k * 0.9) * 0.42, 0); b.rotation.x = Math.PI / 2; b.rotation.y = 0.6 + k * 0.9; }
 
-      // 얼굴: 어깨 너머로 돌아보며 웃는 그림책 얼굴 (카메라 쪽을 봄)
+      // 얼굴: 앞쪽 도로를 살짝 바라보며 웃는 그림책 얼굴
       const tigerTex = new THREE.TextureLoader().load('assets/game_tiger_head.webp');
       const TH = 1.55, TW = TH * 206 / 190;
       const tigerGeo = new THREE.PlaneGeometry(TW, TH);
       tigerGeo.translate(0, TH / 2, 0);
       const tigerMat = new THREE.MeshBasicMaterial({ map: tigerTex, transparent: true, alphaTest: 0.08, side: THREE.DoubleSide });
       const tigerHead = new THREE.Mesh(tigerGeo, tigerMat);
-      tigerHead.position.set(0.12, 3.05, 0.75);
-      tigerHead.rotation.x = -0.32;
+      tigerHead.position.set(-0.05, 3.0, 0.55);
+      tigerHead.rotation.set(-0.7, 0.55, 0);   // 고개를 들어 도로 앞쪽을 살짝 바라봄
       tigerHead.userData.baseY = 3.05;
       scooter.add(tigerHead);
 
@@ -1653,7 +1653,7 @@
     onResize();
     animate();
 
-    window.tigerGame = { AudioSys, jump, buildShop, drawFacade, skyItems, get stars() { return stars; }, get obstacles() { return obstacles; }, get state() { return state; }, get houses() { return houses; }, startGame, throwBox, moveLane };
+    window.tigerGame = { AudioSys, jump, buildShop, drawFacade, skyItems, get stars() { return stars; }, get obstacles() { return obstacles; }, get state() { return state; }, get houses() { return houses; }, startGame, throwBox, moveLane, tigerModel };
   }
   </script>
 </body>
